@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal binary
+        run: |
+          swiftc -O -target arm64-apple-macos12 DiskMeter.swift -o DiskMeter-arm64
+          swiftc -O -target x86_64-apple-macos12 DiskMeter.swift -o DiskMeter-x86_64
+          lipo -create DiskMeter-arm64 DiskMeter-x86_64 -output DiskMeter
+          chmod +x DiskMeter
+          zip DiskMeter-macos.zip DiskMeter
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DiskMeter-macos
+          path: DiskMeter-macos.zip
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" DiskMeter-macos.zip --generate-notes
