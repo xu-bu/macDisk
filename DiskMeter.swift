@@ -3,6 +3,17 @@ import IOKit
 
 // Menu bar disk meter: ring icon + % used; hover tooltip shows read/write speed.
 
+func fmtSize(_ b: Double) -> String {
+    let gb = b / 1_000_000_000 // decimal GB, same as Finder
+    return gb >= 1000 ? String(format: "%.2f TB", gb / 1000) : String(format: "%.0f GB", gb)
+}
+
+func diskUsedTotal() -> (used: Double, total: Double)? {
+    guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
+          let t = v.volumeTotalCapacity, let a = v.volumeAvailableCapacityForImportantUsage, t > 0 else { return nil }
+    return (Double(t) - Double(a), Double(t))
+}
+
 func diskUsedFraction() -> Double {
     var st = statfs()
     guard statfs("/System/Volumes/Data", &st) == 0 || statfs("/", &st) == 0 else { return 0 }
@@ -88,7 +99,12 @@ final class App: NSObject, NSApplicationDelegate {
         last = cur; lastTime = now
 
         let f = diskUsedFraction()
-        usedItem.title = "Disk used: \(Int((f * 100).rounded()))%"
+        let pct = Int((f * 100).rounded())
+        if let u = diskUsedTotal() {
+            usedItem.title = "Disk used: \(fmtSize(u.used)) / \(fmtSize(u.total)) (\(pct)%)"
+        } else {
+            usedItem.title = "Disk used: \(pct)%"
+        }
         readItem.title = "Read:  \(fmtRate(rSpeed))"
         writeItem.title = "Write: \(fmtRate(wSpeed))"
         if let b = item.button {
